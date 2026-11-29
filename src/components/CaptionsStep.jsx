@@ -1,3 +1,4 @@
+import { formatTime } from '../lib/captions';
 import CaptionRow from './CaptionRow';
 import StatusBanner from './StatusBanner';
 import StepCard from './StepCard';
@@ -13,6 +14,7 @@ export default function CaptionsStep({
   onResetDuration,
   onClearCaptions,
   activeCaptionId,
+  isPlaying,
   onDelete,
   onMoveUp,
   onMoveDown,
@@ -21,12 +23,21 @@ export default function CaptionsStep({
   audioDuration,
   gap,
   startPad,
+  endPad = startPad,
   tapState,
   onStartTap,
   onRecordTap,
   onCancelTap,
 }) {
-  const isTapping = tapState && tapState.active;
+  const isTapping = Boolean(tapState && tapState.active);
+  const captionsTotal =
+    captions.length > 0
+      ? captions.reduce((sum, c) => sum + c.duration, 0) +
+        Math.max(0, captions.length - 1) * gap +
+        startPad +
+        endPad
+      : 0;
+  const durationDiff = audioDuration > 0 ? captionsTotal - audioDuration : 0;
 
   return (
     <StepCard number={4} title="Generate & fine-tune captions">
@@ -107,12 +118,42 @@ export default function CaptionsStep({
         />
       )}
 
-      <div className="mt-3.5 max-h-80 overflow-y-auto">
+      {captions.length > 0 ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-paper px-3 py-1.5 text-xs tabular-nums">
+          <span className="text-ink-soft">
+            Captions total:{' '}
+            <strong className="font-semibold text-ink">
+              {formatTime(captionsTotal)}
+            </strong>{' '}
+            ({captionsTotal.toFixed(1)}s)
+          </span>
+          {audioDuration > 0 ? (
+            Math.abs(durationDiff) <= 1.5 ? (
+              <span className="text-ink-soft">
+                Synced with audio ({formatTime(audioDuration)})
+              </span>
+            ) : durationDiff > 0 ? (
+              <span className="font-semibold text-gold-dark">
+                +{durationDiff.toFixed(1)}s past audio (
+                {formatTime(audioDuration)})
+              </span>
+            ) : (
+              <span className="font-semibold text-gold-dark">
+                {Math.abs(durationDiff).toFixed(1)}s shorter than audio (
+                {formatTime(audioDuration)})
+              </span>
+            )
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="mt-2.5 max-h-96 overflow-y-auto pr-1">
         {captions.map((caption, i) => (
           <CaptionRow
             key={caption.id}
             caption={caption}
             isActive={caption.id === activeCaptionId}
+            isPlaying={isPlaying}
             isFirst={i === 0}
             isLast={i === captions.length - 1}
             onDurationChange={onDurationChange}

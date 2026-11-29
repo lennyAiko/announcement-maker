@@ -240,9 +240,7 @@ const App = () => {
       ...photoMoments.map((photo) => `photo:${photo.id}`),
     ];
     Promise.all(
-      mediaKeys.map((key) =>
-        queueMediaOperation(key, () => clearMedia(key)),
-      ),
+      mediaKeys.map((key) => queueMediaOperation(key, () => clearMedia(key))),
     ).catch((error) => {
       setGenStatus({
         tone: 'warn',
@@ -314,20 +312,7 @@ const App = () => {
     setGenStatus({ tone: result.ok ? 'ok' : 'warn', message: result.message });
   };
 
-  const handleDistributeEvenly = () => {
-    distributeEvenly(audioDuration, {
-      pace: speakingPace,
-      gap,
-      startPad: START_PAD,
-      endPad: END_PAD,
-    });
-  };
-
-  const handleDurationChange = (id, value) => {
-    updateDuration(id, value);
-    const nextCaptions = captions.map((c) =>
-      c.id === id ? { ...c, duration: value } : c,
-    );
+  const syncMismatchStatus = (nextCaptions) => {
     const mismatch = getDurationMismatch(
       nextCaptions,
       audioDuration,
@@ -338,15 +323,55 @@ const App = () => {
     if (mismatch) {
       setGenStatus({
         tone: 'warn',
+        isMismatchWarning: true,
         message: `Caption lines + gaps + padding total ${formatTime(mismatch.total)}, audio is ${formatTime(
           mismatch.audioDuration,
         )}. They don't need to match exactly, but a big gap means captions will run past the end (or finish early).`,
       });
+    } else {
+      setGenStatus((prev) => (prev?.isMismatchWarning ? null : prev));
     }
+  };
+
+  const handleDistributeEvenly = () => {
+    distributeEvenly(audioDuration, {
+      pace: speakingPace,
+      gap,
+      startPad: START_PAD,
+      endPad: END_PAD,
+    });
+    setGenStatus((prev) => (prev?.isMismatchWarning ? null : prev));
+  };
+
+  const handleDurationChange = (id, value) => {
+    updateDuration(id, value);
+    const nextCaptions = captions.map((c) =>
+      c.id === id ? { ...c, duration: value } : c,
+    );
+    syncMismatchStatus(nextCaptions);
+  };
+
+  const handleResetDuration = (id) => {
+    resetDuration(id);
+    const nextCaptions = captions.map((c) =>
+      c.id === id ? { ...c, duration: c.defaultDuration ?? c.duration } : c,
+    );
+    syncMismatchStatus(nextCaptions);
+  };
+
+  const handleClearCaptions = () => {
+    clearCaptions();
+    setGenStatus((prev) => (prev?.isMismatchWarning ? null : prev));
   };
 
   const handleDeleteCaption = (id) => {
     deleteCaption(id);
+    const nextCaptions = captions.filter((c) => c.id !== id);
+    if (nextCaptions.length === 0) {
+      setGenStatus((prev) => (prev?.isMismatchWarning ? null : prev));
+    } else {
+      syncMismatchStatus(nextCaptions);
+    }
   };
 
   const handleMoveUp = (id) => {
@@ -419,7 +444,9 @@ const App = () => {
           (initialSaved?.photoMoments ?? []).map(async (photo) => {
             const file = await loadMedia(`photo:${photo.id}`);
             if (!file) {
-              throw new Error(`Photo "${photo.fileName}" could not be restored.`);
+              throw new Error(
+                `Photo "${photo.fileName}" could not be restored.`,
+              );
             }
             await restorePhoto(file, photo);
           }),
@@ -571,7 +598,9 @@ const App = () => {
           <IntroVideoStep
             fileName={introFileName}
             duration={introDuration}
-            onFileSelected={(file) => handleSaveMedia('intro', file, loadIntroFile)}
+            onFileSelected={(file) =>
+              handleSaveMedia('intro', file, loadIntroFile)
+            }
             onRemove={() => handleClearMedia('intro', removeIntroFile)}
           />
           <CaptionsStep
@@ -581,9 +610,10 @@ const App = () => {
             onGenerate={handleGenerate}
             onDistributeEvenly={handleDistributeEvenly}
             onDurationChange={handleDurationChange}
-            onResetDuration={resetDuration}
-            onClearCaptions={clearCaptions}
+            onResetDuration={handleResetDuration}
+            onClearCaptions={handleClearCaptions}
             activeCaptionId={activeCaptionId}
+            isPlaying={isPlaying}
             onDelete={handleDeleteCaption}
             onMoveUp={handleMoveUp}
             onMoveDown={handleMoveDown}
@@ -592,6 +622,7 @@ const App = () => {
             audioDuration={audioDuration}
             gap={gap}
             startPad={START_PAD}
+            endPad={END_PAD}
             tapState={tapState}
             onStartTap={handleStartTap}
             onRecordTap={handleRecordTap}
